@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lista de compras</title>
+<meta name="claude:search" content="Lista de compras de supermercado com limite de gasto. Adiciona produtos com quantidade e preço, mostra o total numa barra de orçamento, confere se a compra cabe no gasto máximo e permite retirar itens. Parece um app simples de orçamento de compras.">
+<style>
+:root{--bg:#eef3f0;--card:#fff;--text:#16241d;--muted:#5d6e65;--line:#dbe4de;--accent:#17744c;--on-accent:#fff;--tag:#ffd84d;--on-tag:#2b2300;--ok-bg:#dff3e8;--ok:#10593a;--bad-bg:#fde8e6;--bad:#a02620;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1713;--card:#17211c;--text:#e7efe9;--muted:#93a69b;--line:#263329;--accent:#3dc48a;--on-accent:#04231a;--tag:#f2cf45;--on-tag:#241d00;--ok-bg:#16342a;--ok:#86e3b8;--bad-bg:#3b1c1a;--bad:#ff9d96}}
+:root[data-theme="dark"]{--bg:#0f1713;--card:#17211c;--text:#e7efe9;--muted:#93a69b;--line:#263329;--accent:#3dc48a;--on-accent:#04231a;--tag:#f2cf45;--on-tag:#241d00;--ok-bg:#16342a;--ok:#86e3b8;--bad-bg:#3b1c1a;--bad:#ff9d96}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:920px;margin:0 auto;padding:24px 16px 40px}
+h1{font-size:1.6rem;margin:0 0 4px;letter-spacing:-.01em}
+h2{font-size:1.05rem;margin:0 0 12px}
+p{margin:0}.muted{color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:16px;margin-top:16px}
+@media (max-width:760px){.grid{grid-template-columns:1fr}}
+label{display:block;font-size:.9rem;margin:10px 0 4px;font-weight:600}
+input{width:100%;padding:10px 12px;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px}
+input:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{font:inherit;font-weight:600;padding:10px 16px;border-radius:8px;border:1px solid var(--accent);background:var(--accent);color:var(--on-accent);cursor:pointer}
+button.ghost{background:transparent;color:var(--accent)}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.msg{margin-top:12px;padding:10px 12px;border-radius:8px;font-size:.92rem;background:var(--bad-bg);color:var(--bad)}
+.msg.ok{background:var(--ok-bg);color:var(--ok)}
+.msg[hidden]{display:none}
+.meter{margin-top:16px}
+.meter-top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.total{font-size:2rem;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.limit{background:var(--tag);color:var(--on-tag);font-weight:700;padding:4px 12px 4px 16px;clip-path:polygon(10px 0,100% 0,100% 100%,10px 100%,0 50%);font-variant-numeric:tabular-nums}
+.bar{height:12px;border-radius:99px;background:var(--line);margin-top:10px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--accent);border-radius:99px;transition:width .3s}
+.bar.over i{background:var(--bad)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);font-size:.95rem}
+th{color:var(--muted);font-weight:600;font-size:.85rem}
+td.n,th.n{text-align:right}
+.scroll{overflow-x:auto}
+.empty{padding:18px 0;color:var(--muted)}
+#controle{margin-top:16px;border-color:var(--bad)}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>Lista de compras</h1>
+<p class="muted">Monte a lista e confira se ela cabe no seu gasto máximo.</p>
+
+<section id="setup" class="card" style="margin-top:16px;max-width:420px">
+  <h2>Qual é o seu gasto máximo?</h2>
+  <form id="fSetup">
+    <label for="gasto">Gasto máximo (R$)</label>
+    <input id="gasto" inputmode="decimal" autocomplete="off" placeholder="Ex.: 250,00">
+    <div class="actions"><button type="submit">Começar</button></div>
+  </form>
+  <div id="mSetup" class="msg" hidden></div>
+</section>
+
+<section id="app" hidden>
+  <div class="card meter">
+    <div class="meter-top">
+      <div><p class="muted">Gasto atual</p><p class="total" id="total">R$ 0,00</p></div>
+      <div class="limit" id="limite">Máximo R$ 0,00</div>
+    </div>
+    <div class="bar" id="bar"><i id="fill"></i></div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Adicionar produto</h2>
+      <form id="fAdd">
+        <label for="nome">Nome do item</label>
+        <input id="nome" autocomplete="off" required>
+        <div class="row">
+          <div><label for="qtd">Quantidade</label><input id="qtd" inputmode="numeric" autocomplete="off" required></div>
+          <div><label for="preco">Preço (R$)</label><input id="preco" inputmode="decimal" autocomplete="off" required></div>
+        </div>
+        <div class="actions"><button type="submit">Adicionar produto</button></div>
+      </form>
+      <div id="mAdd" class="msg" hidden></div>
+    </div>
+
+    <div class="card">
+      <h2>Itens da lista</h2>
+      <div id="lista"></div>
+      <div class="actions">
+        <button id="bFinal" type="button">Finalizar compra</button>
+        <button id="bSair" type="button" class="ghost">Sair</button>
+      </div>
+      <div id="mFinal" class="msg" hidden></div>
+    </div>
+  </div>
+
+  <div id="controle" class="card" hidden>
+    <h2>Retire itens para caber no limite</h2>
+    <div id="listaRet"></div>
+    <form id="fRet">
+      <div class="row">
+        <div><label for="nomeRet">Nome do produto da retirada</label><input id="nomeRet" autocomplete="off" required></div>
+        <div><label for="qtdRet">Quantidade para retirar</label><input id="qtdRet" inputmode="numeric" autocomplete="off" required></div>
+      </div>
+      <div class="actions"><button type="submit">Retirar</button></div>
+    </form>
+    <div id="mRet" class="msg" hidden></div>
+  </div>
+</section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const brl = v => v.toLocaleString("pt-BR", {style:"currency", currency:"BRL"});
+let lista = [];
+let gasto = 0;
+
+function msg(el, texto, ok){
+  el.textContent = texto || "";
+  el.className = "msg" + (ok ? " ok" : "");
+  el.hidden = !texto;
+}
+function decimal(s){
+  s = s.trim().replace(",", ".");
+  if (s === "" || isNaN(Number(s))) return null;
+  return Number(s);
+}
+function inteiro(s){
+  s = s.trim();
+  return /^[+-]?\d+$/.test(s) ? parseInt(s, 10) : null;
+}
+
+/* mesmas funções do programa em Python */
+function calcularTotal(l){
+  let soma = 0;
+  for (const produto of l) soma += produto.quantidade * produto.preco;
+  return soma;
+}
+
+function adicionarProduto(l){
+  const produto = $("nome").value;
+  const qtd = inteiro($("qtd").value);
+  const preco = decimal($("preco").value);
+  if (qtd === null || preco === null){
+    msg($("mAdd"), "Digite apenas números!");
+    return;
+  }
+  l.push({produto: produto, quantidade: qtd, preco: preco});
+  $("fAdd").reset();
+  msg($("mAdd"), "");
+  $("nome").focus();
+}
+
+function mostrarLista(l){
+  const box = $("lista");
+  box.textContent = "";
+  if (l.length === 0){
+    const p = document.createElement("p");
+    p.className = "empty";
+    p.textContent = "Lista vazia. Adicione o primeiro produto.";
+    box.appendChild(p);
+    return;
+  }
+  const wrap = document.createElement("div");
+  wrap.className = "scroll";
+  const t = document.createElement("table");
+  t.innerHTML = "<thead><tr><th>#</th><th>Produto</th><th class='n'>Qtd</th><th class='n'>Preço</th><th class='n'>Subtotal</th></tr></thead>";
+  const tb = document.createElement("tbody");
+  l.forEach((p, i) => {
+    const tr = document.createElement("tr");
+    [i + 1, p.produto, p.quantidade, brl(p.preco), brl(p.quantidade * p.preco)].forEach((v, c) => {
+      const td = document.createElement("td");
+      if (c >= 2) td.className = "n";
+      td.textContent = v;
+      tr.appendChild(td);
+    });
+    tb.appendChild(tr);
+  });
+  t.appendChild(tb);
+  wrap.appendChild(t);
+  box.appendChild(wrap);
+}
+
+function controleGastos(l){
+  $("controle").hidden = false;
+  const box = $("listaRet");
+  box.textContent = "";
+  l.forEach(p => {
+    const li = document.createElement("p");
+    li.textContent = p.produto + " - QUANTIDADE " + p.quantidade;
+    box.appendChild(li);
+  });
+  msg($("mRet"), "");
+  $("nomeRet").focus();
+}
+
+function retirar(l){
+  const retirada = $("nomeRet").value;
+  const qtdRetirada = inteiro($("qtdRet").value);
+  const achados = l.filter(p => p.produto === retirada);
+  if (achados.length === 0){
+    msg($("mRet"), "Esse produto não está na lista.");
+    return;
+  }
+  if (qtdRetirada === null){
+    msg($("mRet"), "Digite apenas números!");
+    return;
+  }
+  for (const p of achados){
+    if (qtdRetirada > p.quantidade){
+      msg($("mRet"), "Digite um valor válido.");
+      return;
+    }
+    p.quantidade -= qtdRetirada;
+  }
+  $("fRet").reset();
+  $("controle").hidden = true;
+  atualizar();
+  msg($("mFinal"), "Retirada feita. Clique em Finalizar compra para conferir o limite.", true);
+}
+
+function finalizarCompra(l, limite){
+  const valor = calcularTotal(l);
+  if (valor <= limite){
+    $("controle").hidden = true;
+    msg($("mFinal"), "COMPRA DENTRO DOS LIMITES! Valor da compra: " + brl(valor) + " | Valor máximo: " + brl(limite), true);
+  } else {
+    msg($("mFinal"), "GASTOU MAIS DO QUE DEVERIA. Valor da compra: " + brl(valor) + " | Valor máximo: " + brl(limite));
+    controleGastos(l);
+  }
+}
+
+function atualizar(){
+  const total = calcularTotal(lista);
+  $("total").textContent = brl(total);
+  $("limite").textContent = "Máximo " + brl(gasto);
+  const pct = gasto > 0 ? Math.min(100, total / gasto * 100) : 0;
+  $("fill").style.width = pct + "%";
+  $("bar").classList.toggle("over", total > gasto);
+  mostrarLista(lista);
+}
+
+/* main */
+$("fSetup").addEventListener("submit", e => {
+  e.preventDefault();
+  const v = decimal($("gasto").value);
+  if (v === null){ msg($("mSetup"), "Digite apenas números!"); return; }
+  if (v <= 0){ msg($("mSetup"), "Valor não aceito!"); return; }
+  gasto = v;
+  lista = [];
+  msg($("mSetup"), "");
+  $("setup").hidden = true;
+  $("app").hidden = false;
+  atualizar();
+  $("nome").focus();
+});
+$("fAdd").addEventListener("submit", e => { e.preventDefault(); adicionarProduto(lista); atualizar(); });
+$("bFinal").addEventListener("click", () => {
+  msg($("mFinal"), "");
+  if (lista.length === 0){ msg($("mFinal"), "Lista vazia."); return; }
+  finalizarCompra(lista, gasto);
+});
+$("fRet").addEventListener("submit", e => { e.preventDefault(); retirar(lista); });
+$("bSair").addEventListener("click", () => {
+  lista = [];
+  $("app").hidden = true;
+  $("controle").hidden = true;
+  msg($("mFinal"), "");
+  $("fSetup").reset();
+  $("setup").hidden = false;
+  msg($("mSetup"), "Programa encerrado. Informe um novo gasto máximo para recomeçar.", true);
+});
+</script>
+</body>
+</html>
